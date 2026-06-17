@@ -1,0 +1,169 @@
+# Data Generation Specification
+
+## Purpose
+
+Generate synthetic invoice datasets for demonstrations,
+testing, and validation of the Invoice Lakehouse platform.
+
+Generated datasets must resemble realistic business invoices
+while remaining fully synthetic.
+
+---
+
+## Generator Technology
+
+Python
+
+---
+
+## Output Format
+
+CSV
+
+---
+
+## Output Location
+
+data/input/
+
+---
+
+## Dataset Size
+
+Default:
+
+* 100 invoice records
+
+Configurable:
+
+* 10
+* 100
+* 1000
+* 10000
+
+---
+
+## Invoice Schema
+
+| Column       | Type    |
+| ------------ | ------- |
+| invoice_id   | string  |
+| invoice_date | date    |
+| customer_id  | string  |
+| amount       | decimal |
+| currency     | string  |
+| country      | string  |
+
+---
+
+## Valid Record Rules
+
+Generated valid invoices must:
+
+* Have unique invoice IDs
+* Contain valid dates
+* Contain positive amounts
+* Include customer identifiers
+* Use supported currencies
+
+---
+
+## Invalid Record Generation
+
+The generator must support intentionally creating invalid records.
+
+Supported invalid scenarios:
+
+### Missing Invoice ID
+
+invoice_id is null or empty.
+
+### Invalid Date
+
+invoice_date contains invalid date values.
+
+### Negative Amount
+
+amount is less than zero.
+
+### Missing Customer
+
+customer_id is null or empty.
+
+---
+
+## Dataset Composition
+
+Default distribution:
+
+* 80% valid invoices
+* 20% invalid invoices
+
+---
+
+## Randomization
+
+Use deterministic random seeds.
+
+Default seed:
+
+42
+
+This ensures reproducible demo executions.
+
+---
+
+## Sample Customers
+
+Generate customer identifiers using:
+
+* CUSTOMER001
+* CUSTOMER002
+* CUSTOMER003
+* ...
+
+---
+
+## Amount Range
+
+Minimum:
+
+10
+
+Maximum:
+
+10000
+
+---
+
+## Supported Countries
+
+* US
+* PE
+* BR
+* CL
+* MX
+
+---
+
+## Supported Currencies
+
+* USD
+* PEN
+
+---
+
+## Deliverables
+
+The generator must produce:
+
+* valid_invoices.csv
+* invalid_invoices.csv
+* mixed_invoices.csv
+
+---
+
+## Reproducibility Requirement
+
+Running the generator multiple times with the same seed
+must produce identical datasets.
