@@ -1,0 +1,33 @@
+{
+  "dataset": "invoices",
+  "version": "1.0",
+  "owner": "data-engineering",
+  "primary_key": ["invoice_id"],
+  "columns": [
+    {
+      "name": "invoice_id",
+      "type": "string",
+      "nullable": false,
+      "rules": ["not_empty"]
+    },
+    {
+      "name": "invoice_date",
+      "type": "date",
+      "format": "YYYY-MM-DD",
+      "nullable": false,
+      "rules": ["valid_date"]
+    },
+    {
+      "name": "customer_id",
+      "type": "string",
+      "nullable": false,
+      "rules": ["not_empty"]
+    },
+    {
+      "name": "amount",
+      "type": "decimal",
+      "nullable": false,
+      "rules": ["greater_than_zero"]
+    }
+  ]
+}

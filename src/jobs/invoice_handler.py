@@ -1,0 +1,26 @@
+# Backward-compatibility shim — canonical implementation moved to validator.py.
+# Tests importing from this module continue to work without changes.
+from src.jobs.validator import (  # noqa: F401
+    BRONZE_PREFIX,
+    BRONZE_SCHEMA,
+    CONTRACT_PATH,
+    PROCESSED_MARKER_PREFIX,
+    REJECTED_PREFIX,
+    REPO_ROOT,
+    ValidationResult,
+    _already_processed,
+    _get_etag,
+    _load_contract,
+    _marker_key,
+    _parse_event,
+    _read_csv_from_s3,
+    _rows_to_parquet_bytes,
+    _to_bronze_rows,
+    _validate_row,
+    _write_marker,
+    _write_parquet_to_s3,
+    _write_rejected_to_s3,
+    handler,
+    process_invoice_file,
+    validate_rows,
+)

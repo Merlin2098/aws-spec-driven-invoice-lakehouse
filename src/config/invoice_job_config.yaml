@@ -1,0 +1,10 @@
+job_name: invoice_lakehouse
+contract_path: src/contracts/invoices_contract.json
+input_format: csv
+layers:
+  landing_prefix: landing/incoming/
+  bronze_prefix: bronze/invoices/
+  silver_prefix: silver/invoices/
+  rejected_prefix: rejected/invoices/
+  processed_marker_prefix: bronze/invoices/_processed/
+partition_key: partition_date
