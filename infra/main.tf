@@ -1,9 +1,8 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  name_prefix  = lower(replace("${var.project_name}-${var.environment}", "_", "-"))
-  bucket_name  = "${local.name_prefix}-${data.aws_caller_identity.current.account_id}-${var.artifact_bucket_suffix}"
-  artifact_key = "packages/${basename(var.artifact_path)}"
+  name_prefix = lower(replace("${var.project_name}-${var.environment}", "_", "-"))
+
   common_tags = merge(
     var.tags,
     {
@@ -16,113 +15,9 @@ locals {
   )
 }
 
-resource "aws_s3_bucket" "artifacts" {
-  bucket        = local.bucket_name
-  force_destroy = var.artifact_bucket_force_destroy
-  tags          = local.common_tags
-}
-
-resource "aws_s3_bucket_versioning" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
-
-  versioning_configuration {
-    status = var.enable_artifact_bucket_versioning ? "Enabled" : "Suspended"
-  }
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.bucket
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-resource "aws_s3_bucket_public_access_block" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
-
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_object" "artifact_bundle" {
-  bucket = aws_s3_bucket.artifacts.id
-  key    = local.artifact_key
-  source = var.artifact_path
-  etag   = filemd5(var.artifact_path)
-  tags   = local.common_tags
-}
-
-data "aws_iam_policy_document" "glue_assume_role" {
-  statement {
-    actions = ["sts:AssumeRole"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["glue.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "data_job_execution" {
-  name               = "${local.name_prefix}-${var.execution_role_name}"
-  assume_role_policy = data.aws_iam_policy_document.glue_assume_role.json
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy_attachment" "glue_service_role" {
-  role       = aws_iam_role.data_job_execution.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole"
-}
-
-data "aws_iam_policy_document" "artifact_access" {
-  statement {
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
-    ]
-    resources = ["${aws_s3_bucket.artifacts.arn}/*"]
-  }
-
-  statement {
-    actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.artifacts.arn]
-  }
-}
-
-resource "aws_iam_role_policy" "artifact_access" {
-  name   = "${local.name_prefix}-artifact-access"
-  role   = aws_iam_role.data_job_execution.id
-  policy = data.aws_iam_policy_document.artifact_access.json
-}
-
-resource "aws_cloudwatch_log_group" "data_jobs" {
-  name              = "/aws/data-jobs/${local.name_prefix}"
-  retention_in_days = var.log_retention_days
-  tags              = local.common_tags
-}
-
-data "aws_iam_policy_document" "cloudwatch_logs_access" {
-  statement {
-    actions = [
-      "logs:CreateLogStream",
-      "logs:PutLogEvents",
-      "logs:DescribeLogStreams",
-    ]
-    resources = ["${aws_cloudwatch_log_group.data_jobs.arn}:*"]
-  }
-}
-
-resource "aws_iam_role_policy" "cloudwatch_logs_access" {
-  name   = "${local.name_prefix}-cloudwatch-logs-access"
-  role   = aws_iam_role.data_job_execution.id
-  policy = data.aws_iam_policy_document.cloudwatch_logs_access.json
-}
+# ---------------------------------------------------------------------------
+# Budget and SNS alerts
+# ---------------------------------------------------------------------------
 
 resource "aws_sns_topic" "budget_alerts" {
   count = var.budget_alert_email != "" ? 1 : 0
@@ -150,19 +45,93 @@ resource "aws_budgets_budget" "monthly" {
     values = ["user:Project$${var.project_name}"]
   }
 
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 80
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "ACTUAL"
-    subscriber_email_addresses = var.budget_alert_email != "" ? [var.budget_alert_email] : []
+  dynamic "notification" {
+    for_each = var.budget_alert_email != "" ? [1] : []
+    content {
+      comparison_operator        = "GREATER_THAN"
+      threshold                  = 80
+      threshold_type             = "PERCENTAGE"
+      notification_type          = "ACTUAL"
+      subscriber_email_addresses = [var.budget_alert_email]
+    }
   }
 
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 100
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "FORECASTED"
-    subscriber_email_addresses = var.budget_alert_email != "" ? [var.budget_alert_email] : []
+  dynamic "notification" {
+    for_each = var.budget_alert_email != "" ? [1] : []
+    content {
+      comparison_operator        = "GREATER_THAN"
+      threshold                  = 100
+      threshold_type             = "PERCENTAGE"
+      notification_type          = "FORECASTED"
+      subscriber_email_addresses = [var.budget_alert_email]
+    }
   }
+}
+
+# ---------------------------------------------------------------------------
+# Lakehouse modules
+# ---------------------------------------------------------------------------
+
+module "s3" {
+  source      = "./s3"
+  name_prefix = local.name_prefix
+  account_id  = data.aws_caller_identity.current.account_id
+  tags        = local.common_tags
+}
+
+module "monitoring" {
+  source             = "./monitoring"
+  name_prefix        = local.name_prefix
+  log_retention_days = var.log_retention_days
+  tags               = local.common_tags
+}
+
+module "iam" {
+  source             = "./iam"
+  name_prefix        = local.name_prefix
+  data_bucket_arn    = module.s3.data_bucket_arn
+  ecr_repository_arn = module.ecr.repository_arn
+  tags               = local.common_tags
+
+  depends_on = [module.ecr]
+}
+
+module "ecr" {
+  source      = "./ecr"
+  name_prefix = local.name_prefix
+  tags        = local.common_tags
+}
+
+module "lambda" {
+  source                          = "./lambda"
+  name_prefix                     = local.name_prefix
+  execution_role_arn              = module.iam.lambda_execution_role_arn
+  execution_role_name             = module.iam.lambda_execution_role_name
+  ecr_repository_url              = module.ecr.repository_url
+  image_tag                       = var.image_tag
+  timeout_seconds                 = var.lambda_timeout_seconds
+  memory_mb                       = var.lambda_memory_mb
+  data_bucket_name                = module.s3.data_bucket_name
+  data_bucket_arn                 = module.s3.data_bucket_arn
+  log_group_name_validator        = module.monitoring.log_group_name_validator
+  log_group_name_bronze_to_silver = module.monitoring.log_group_name_bronze_to_silver
+  log_group_name_silver_to_gold   = module.monitoring.log_group_name_silver_to_gold
+  tags                            = local.common_tags
+
+  depends_on = [module.monitoring, module.ecr]
+}
+
+module "glue" {
+  source           = "./glue"
+  name_prefix      = local.name_prefix
+  data_bucket_name = module.s3.data_bucket_name
+  tags             = local.common_tags
+}
+
+module "athena" {
+  source                         = "./athena"
+  name_prefix                    = local.name_prefix
+  athena_results_bucket_name     = module.s3.athena_results_bucket_name
+  bytes_scanned_cutoff_per_query = var.athena_bytes_scanned_cutoff
+  tags                           = local.common_tags
 }

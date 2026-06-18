@@ -22,28 +22,10 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "artifact_path" {
-  description = "Path to the packaged runtime artifact produced by make package."
+variable "image_tag" {
+  description = "Docker image tag to deploy to Lambda (e.g. Git commit SHA). The image must be pushed to ECR before running terraform apply."
   type        = string
-  default     = "../artifacts/data_platform_bundle.zip"
-}
-
-variable "artifact_bucket_suffix" {
-  description = "Suffix appended to the generated artifact bucket name."
-  type        = string
-  default     = "artifacts"
-}
-
-variable "artifact_bucket_force_destroy" {
-  description = "Whether Terraform may destroy the artifact bucket even when it contains objects. Keep true for dev and sandbox environments."
-  type        = bool
-  default     = true
-}
-
-variable "enable_artifact_bucket_versioning" {
-  description = "Whether to enable versioning on the artifact bucket. Defaults to false to keep dev environments cheap and easy to destroy."
-  type        = bool
-  default     = false
+  default     = "latest"
 }
 
 variable "execution_role_name" {
@@ -80,4 +62,22 @@ variable "budget_alert_email" {
   description = "Email address for budget alerts. Leave empty to skip SNS subscription creation."
   type        = string
   default     = ""
+}
+
+variable "lambda_timeout_seconds" {
+  description = "Lambda function timeout in seconds. Must not exceed 300 for this pipeline (cloud-spec.md)."
+  type        = number
+  default     = 300
+}
+
+variable "lambda_memory_mb" {
+  description = "Lambda function memory in MB."
+  type        = number
+  default     = 256
+}
+
+variable "athena_bytes_scanned_cutoff" {
+  description = "Maximum bytes Athena may scan per query. Prevents accidental full-table scans in dev."
+  type        = number
+  default     = 1073741824
 }
