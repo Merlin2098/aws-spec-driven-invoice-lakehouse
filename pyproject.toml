@@ -32,6 +32,7 @@ local = [
 cloud = [
     "awswrangler",
     "boto3",
+    "python-dotenv",
     "python-jose[cryptography]",
 ]
 
