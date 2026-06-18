@@ -4,26 +4,64 @@
 
 ```text
 project/
-
-├── specs/
-├── infra/
-├── src/
-├── tests/
-├── docs/
-└── data/
+├── specs/          # Functional and platform specifications (source of truth)
+├── infra/          # Terraform modules, one subdirectory per AWS service
+├── src/            # Lambda handler code, contracts, config, data generators
+├── docker/         # Dockerfile for the Lambda container image
+├── scripts/        # Build, push, and utility scripts
+├── tests/          # Unit tests (pytest) and AWS smoke/E2E tests (PowerShell)
+├── docs/           # Architecture decisions and incident reports
+├── data/           # Sample input data for demo and testing
+└── logs/           # E2E test run artifacts (gitignored)
 ```
 
 ## Infrastructure Structure
 
 ```text
 infra/
+├── s3/             # Data bucket + Athena results bucket
+├── ecr/            # Single ECR repository for all Lambda images
+├── iam/            # Shared Lambda execution role and policies
+├── lambda/         # 3 Lambda functions, 3 DLQs, S3 triggers (for_each pattern)
+├── glue/           # Glue catalog database + 4 external tables
+├── athena/         # Athena workgroup with cost guardrail
+└── monitoring/     # 3 CloudWatch log groups + 3 error alarms
+```
 
-├── s3/
-├── iam/
-├── lambda/
-├── glue/
-├── athena/
-└── monitoring/
+## Source Structure
+
+```text
+src/
+├── jobs/
+│   ├── validator.py          # invoice-validator handler (Landing -> Bronze + Rejected)
+│   ├── bronze_to_silver.py   # invoice-bronze-to-silver handler (Bronze -> Silver)
+│   ├── silver_to_gold.py     # invoice-silver-to-gold handler (Silver -> Gold)
+│   └── invoice_handler.py    # backward-compat shim (re-exports from validator.py)
+├── contracts/
+│   └── invoices_contract.json
+├── config/
+│   └── invoice_job_config.yaml
+├── data_gen/
+│   └── generate_invoices.py
+└── requirements-lambda.txt   # Runtime deps for the container image
+```
+
+## Test Structure
+
+```text
+tests/
+├── test_handler.py             # Unit: validator via invoice_handler shim
+├── test_bronze_to_silver.py    # Unit: Bronze->Silver enrichment
+├── test_silver_to_gold.py      # Unit: Silver->Gold aggregation
+├── test_validation.py          # Unit: contract validation rules
+├── test_data_gen.py            # Unit: synthetic data generator
+└── aws/
+    ├── smoke/
+    │   ├── e2e_medallion.ps1   # E2E: full chain + S3 + Athena + CloudWatch logs
+    │   ├── smoke_s3.ps1
+    │   └── smoke_cloudwatch.ps1
+    ├── precheck/               # Resource existence, IAM, tags, budget checks
+    └── logs/                   # Utilities: download CW logs, export TF outputs
 ```
 
 ## Framework Principles

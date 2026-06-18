@@ -1,6 +1,6 @@
 # Análisis Técnico: Invoice Lakehouse — Estado SDD
 
-> **Fecha:** 2026-06-16
+> **Fecha:** 2026-06-17 (actualizado)
 > **Alcance:** Revisión de coherencia entre `specs/`, `infra/`, `src/`, y `ai/skills/`.
 > **Objetivo:** Identificar brechas que impidan derivar infraestructura reproducible desde las specs.
 
@@ -40,19 +40,16 @@ que cubre el plano Terraform / IaC.
 
 ---
 
-### A2. Modelo de capas contradictorio
+### A2. Modelo de capas - Medallion completo implementado
 
-`data-product-spec.md` define **Landing / Bronze / Silver / Rejected**.
+`data-product-spec.md` define **Landing / Bronze / Silver / Gold / Rejected**.
 
-Los skills `ai/skills/aws/s3_data_lake.md` y `ai/skills/data/etl_patterns.md`
-describen el patrón genérico **Bronze / Silver / Gold**.
+El proyecto implementa la arquitectura Medallion completa. Rejected es una salida
+lateral del validador, no una capa Medallion. Gold es la capa de agregacion final
+producida por `invoice-silver-to-gold`.
 
-El proyecto **no usa capa Gold** — los registros inválidos van a Rejected, no a Gold.
-Gold es un patrón de referencia genérico; no aplica a este pipeline.
-
-**Corrección aplicada:**
-- `data-product-spec.md` añade nota explícita "este proyecto no usa capa Gold".
-- `s3_data_lake.md` y `etl_patterns.md` incluyen nota de aplicabilidad al proyecto.
+**Estado actual:** Medallion completo operativo con 3 Lambdas encadenadas por
+triggers S3. Verificado mediante E2E test (`e2e_medallion.ps1`) con resultado PASS.
 
 ---
 
@@ -146,8 +143,10 @@ ejemplos de partition projection, pero ese supuesto no estaba en ninguna spec.
 Sin particionado explícito, Athena hace full-scan en cada query — inaceptable
 incluso en demo.
 
-**Corrección aplicada:** `data-product-spec.md` define `partition_date=YYYY-MM-DD`
-como columna de partición canónica para las capas Bronze y Silver.
+**Corrección aplicada:** Las capas Bronze, Silver y Gold usan `partition_ts=YYYYMMDDHHmmss`
+(un valor por run de pipeline) con projection `type = "injected"` en Glue. Esto permite
+visualizar el resultado de cada ejecución individualmente en Athena, sin depender de rangos
+de fechas ni de `MSCK REPAIR TABLE`.
 
 ---
 
@@ -175,57 +174,32 @@ La generación del fichero JSON en `src/` queda para la fase 2.
 
 ---
 
-## Clase C — Deriva spec ↔ implementación (backlog)
+## Clase C — Deriva spec ↔ implementación (resuelta)
 
-| ID | Hallazgo | Fase |
-|----|----------|------|
-| C1 | `infra/` no implementa el lakehouse: sin buckets Landing/Bronze/Silver/Rejected, sin Lambda, sin notificación S3, sin Glue DB, sin Athena workgroup | Fase 2 — Infra |
-| C2 | `framework-spec.md` exige módulos por servicio (`infra/s3`, `infra/iam`, `infra/lambda`, `infra/glue`, `infra/athena`, `infra/monitoring`); `infra/` es plano (sin módulos) | Fase 2 — Infra |
-| C3 | `AGENTS.md` SPEC-009 obliga a generar `tests/aws/` con scripts de precheck y smoke; `tests/` está vacío | Fase 3 — Tests |
-| C4 | Artefactos de `src/` pertenecen al dominio `orders`; deben migrarse a `invoices` | Fase 2 — Código |
+| ID | Hallazgo original | Estado |
+|----|-------------------|--------|
+| C1 | `infra/` no implementaba el lakehouse | Resuelto -- todos los módulos implementados |
+| C2 | `infra/` plano sin módulos por servicio | Resuelto -- `s3/`, `ecr/`, `iam/`, `lambda/`, `glue/`, `athena/`, `monitoring/` |
+| C3 | `tests/aws/` vacío | Resuelto -- precheck, smoke y E2E Medallion tests generados |
+| C4 | Artefactos de `src/` en dominio `orders` | Resuelto -- migrados a dominio `invoices` |
+| C5 | Una sola Lambda sin capa Gold visible | Resuelto -- 3 Lambdas encadenadas, Gold operativo |
+| C6 | Dockerfile en repo root | Resuelto -- movido a `docker/Dockerfile`, `-f` en `docker_push.sh` |
+| C7 | `requirements-lambda.txt` sin `jsonschema` | Resuelto -- `jsonschema` añadido al archivo |
 
 ---
 
 ## Matriz de Trazabilidad
 
-| Objetivo de negocio (`business-spec.md`) | Spec que lo cubre | Artefacto AWS esperado | Estado |
-|------------------------------------------|-------------------|----------------------|--------|
-| Automatizar validación de facturas | `processing-spec`, `validation-spec` | Lambda + S3 trigger | Pendiente (C1) |
-| Separar válidas e inválidas | `processing-spec`, `data-product-spec` | S3 buckets Bronze + Rejected | Pendiente (C1) |
-| Habilitar consulta SQL analítica | `data-product-spec` (Query Layer) | Athena workgroup + Glue DB + tablas externas | Pendiente (C1) |
-| Reducir intervención manual | `processing-spec` (event-driven) | S3 ObjectCreated → Lambda | Pendiente (C1) |
-| Infraestructura deployable y destruible | `infrastructure-spec` | Terraform modules + `force_destroy` | Parcial (`infra/main.tf` sin lakehouse) |
-| Facturas válidas en capas curadas | `data-product-spec` (Bronze/Silver) | S3 Bronze/Silver + Glue tables | Pendiente (C1) |
-
----
-
-## Backlog priorizado
-
-### Fase 2 — Infraestructura Terraform
-
-1. Módulo `infra/s3/`: 4 buckets (landing, bronze, silver, rejected) + bucket Athena results.
-   - `force_destroy = true`, versioning deshabilitado, SSE-AES256, public access block.
-   - Estructura de prefijos: `landing/incoming/`, `bronze/invoices/partition_date=YYYY-MM-DD/`,
-     `silver/invoices/partition_date=YYYY-MM-DD/`, `rejected/invoices/`.
-2. Módulo `infra/lambda/`: función Lambda + `aws_lambda_permission` (principal S3) +
-   `aws_s3_bucket_notification` con filtro de prefijo `landing/incoming/`.
-3. Módulo `infra/iam/`: rol de ejecución Lambda con permisos mínimos sobre los 4 buckets
-   de datos + CloudWatch Logs.
-4. Módulo `infra/glue/`: `aws_glue_catalog_database` + tablas externas Bronze y Silver
-   con partition projection (`partition_date`).
-5. Módulo `infra/athena/`: `aws_athena_workgroup` con `output_location` en bucket results
-   y `bytes_scanned_cutoff_per_query = 1073741824` (1 GB).
-6. Módulo `infra/monitoring/`: `aws_cloudwatch_log_group` con `retention_in_days`
-   para Lambda; alarma de errores; `aws_budgets_budget` ya existente en `main.tf`.
-
-### Fase 3 — Código y tests
-
-1. `src/jobs/invoice_handler.py` — Lambda handler: leer CSV de S3, validar contra
-   contrato, escribir Parquet a Bronze/Silver, CSV rechazados a Rejected.
-2. `src/contracts/invoices_contract.json` — contrato JSON versionable de invoices.
-3. `src/config/invoice_job_config.yaml` — config del pipeline de invoices.
-4. `tests/aws/` — scripts SPEC-009: precheck IAM/tags/budget, smoke S3/Lambda/Athena.
-5. Tests unitarios del handler (pytest, sin AWS real).
+| Objetivo de negocio (`business-spec.md`) | Spec que lo cubre | Artefacto AWS | Estado |
+|------------------------------------------|-------------------|---------------|--------|
+| Automatizar validación de facturas | `processing-spec`, `validation-spec` | `invoice-validator` Lambda (ECR) + S3 trigger `landing/incoming/` | Implementado |
+| Separar válidas e inválidas | `processing-spec`, `data-product-spec` | S3 Bronze + Rejected (prefijos en bucket único) | Implementado |
+| Enriquecer datos (FX, normalización) | `validation-spec` (Silver schema) | `invoice-bronze-to-silver` Lambda: `amount_eur`, `invoice_month`, `customer_id.upper()` | Implementado |
+| Agregar KPIs por cliente y mes | `data-product-spec` (Gold layer) | `invoice-silver-to-gold` Lambda: GROUP BY `(customer_id, invoice_month)` | Implementado |
+| Habilitar consulta SQL analítica | `data-product-spec` (Query Layer) | Athena workgroup + Glue DB + 4 tablas externas (landing/bronze/silver/gold); E2E verifica bronze + gold | Implementado |
+| Reducir intervención manual | `processing-spec` (event-driven) | S3 ObjectCreated chain: validator -> bronze-to-silver -> silver-to-gold | Implementado |
+| Infraestructura deployable y destruible | `infrastructure-spec` | Terraform 7 módulos + `force_destroy` + ECR `force_delete` | Implementado |
+| Verificación E2E automatizada | `framework-spec` (Tests) | `e2e_medallion.ps1`: S3 + Athena + CloudWatch logs descargados por run | Implementado |
 
 ---
 

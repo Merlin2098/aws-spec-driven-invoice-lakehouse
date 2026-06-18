@@ -155,11 +155,11 @@ Maximum:
 
 ## Deliverables
 
-The generator must produce:
-
-* valid_invoices.csv
-* invalid_invoices.csv
-* mixed_invoices.csv
+The generator produces a **single file** `data/input/invoices.csv` containing
+valid and invalid records **shuffled together**. No separate valid/invalid files
+are produced — the mix is intentional so the dataset reflects a realistic
+ingestion scenario where the pipeline discovers and separates quality issues at
+runtime.
 
 ---
 
