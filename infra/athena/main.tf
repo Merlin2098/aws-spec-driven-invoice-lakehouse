@@ -1,7 +1,8 @@
 resource "aws_athena_workgroup" "invoices" {
-  name  = "${var.name_prefix}-invoices"
-  state = "ENABLED"
-  tags  = var.tags
+  name          = "${var.name_prefix}-invoices"
+  state         = "ENABLED"
+  force_destroy = true
+  tags          = var.tags
 
   configuration {
     enforce_workgroup_configuration    = true

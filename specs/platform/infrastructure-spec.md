@@ -375,3 +375,33 @@ Certificate Store / macOS Keychain) instead of Python's SSL stack. If boto3
 calls fail with this error in Python 3.14, prefer using the AWS CLI via
 subprocess for the affected operations, or downgrade to Python 3.12/3.13 where
 this regression does not occur.
+
+---
+
+### Athena WorkGroup — `force_destroy = true` required for `terraform destroy`
+
+**Problem:** `terraform destroy` fails with the following error when the Athena
+WorkGroup contains saved named queries:
+
+```
+Error: deleting Athena WorkGroup (<name>): operation error Athena:
+DeleteWorkGroup, InvalidRequestException: WorkGroup <name> is not empty
+```
+
+AWS blocks deletion of non-empty WorkGroups by default, even in ephemeral
+lab environments.
+
+**Rule:** always set `force_destroy = true` on every `aws_athena_workgroup`
+resource so Terraform deletes all saved queries before removing the WorkGroup.
+
+```hcl
+resource "aws_athena_workgroup" "invoices" {
+  name          = "${var.name_prefix}-invoices"
+  state         = "ENABLED"
+  force_destroy = true
+  ...
+}
+```
+
+This is consistent with the `force_delete = true` pattern already required on
+ECR repositories and S3 buckets in ephemeral environments.
