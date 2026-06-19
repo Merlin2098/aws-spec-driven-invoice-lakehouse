@@ -1,4 +1,4 @@
-# Cloud Specification
+# Platform Specification
 
 ## Provider
 
@@ -18,7 +18,7 @@ Single AWS Account
 
 ## Naming Convention
 
-invoice-demo-`<resource>`
+`{project}-{environment}-{resource}` (e.g. `invoice-demo-data-{account_id}`)
 
 ## Design Principles
 

@@ -35,8 +35,8 @@ Validation and deployment tests.
 - Lambda Functions (3 handlers: validator, bronze-to-silver, silver-to-gold)
 - Documentation (architecture.md + incident reports)
 - Sample Data (see below)
-- Unit Tests (pytest + moto, 52 tests)
-- AWS E2E Tests (PowerShell: e2e_medallion.ps1 + precheck scripts)
+- Unit Tests (pytest + moto, 44 tests)
+- AWS E2E Tests (Python: `e2e_medallion.py`; PowerShell precheck scripts as companion tools)
 
 ### E2E Test - Athena coverage
 
@@ -151,7 +151,7 @@ not used because `pyarrow` alone is ~154 MB uncompressed; combined with
 `boto3`/`botocore` (~21 MB) the total exceeds the 250 MB hard Lambda ZIP limit.
 Container images have a 10 GB limit.
 
-See [`docs/incident-terraform-apply-errors.md`](../../docs/incident-terraform-apply-errors.md)
+See [`docs/known-issues.md`](../../docs/known-issues.md)
 and [`specs/platform/infrastructure-spec.md`](../platform/infrastructure-spec.md)
 for the full rationale and Terraform patterns.
 

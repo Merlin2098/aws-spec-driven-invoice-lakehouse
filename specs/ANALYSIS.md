@@ -62,6 +62,11 @@ Un segundo bucket almacena los resultados de Athena.
 5. **Make** disponible (Git Bash en Windows incluye `make`).
 6. Variables de entorno necesarias: `AWS_REGION` (default `us-east-1`), `AWS_ACCOUNT_ID`
    (se usa para nombrar el bucket de datos).
+7. **Dataset de prueba** — `data/input/invoices.csv` no está versionado en git (gitignored).
+   Generarlo antes del paso 4:
+   ```bash
+   python src/data_gen/generate_invoices.py --size 100 --seed 42
+   ```
 
 ---
 
@@ -75,7 +80,7 @@ terraform init
 terraform apply -var="image_tag=latest"
 ```
 
-Recursos creados: S3 (x2), ECR, IAM, Lambda (x3), SQS DLQ (x3), Glue DB + tablas (x4),
+Recursos creados: S3 (x2), ECR (`{project}-{environment}-invoice-handler`), IAM, Lambda (x3), SQS DLQ (x3), Glue DB + tablas (x4),
 Athena workgroup, CloudWatch log groups + alarms, AWS Budget + SNS.
 
 > **Nota:** el primer `apply` crea la función Lambda con `image_tag=latest`. Si la

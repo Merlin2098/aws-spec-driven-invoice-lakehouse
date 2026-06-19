@@ -54,6 +54,13 @@ Configurable:
 | currency     | string  |
 | country      | string  |
 
+> **Note:** `currency` and `country` are **intentional extra columns** not covered by the
+> validation contract (`src/contracts/invoices_contract.json`). The pipeline ignores them —
+> the contract only validates `invoice_id`, `invoice_date`, `customer_id`, and `amount`.
+> They simulate a realistic scenario where the source CSV contains additional fields that
+> the pipeline does not need to process. The Glue `landing_invoices` table also catalogs
+> only the four contractual columns.
+
 ---
 
 ## Valid Record Rules

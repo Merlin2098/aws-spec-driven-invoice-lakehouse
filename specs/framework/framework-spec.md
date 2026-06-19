@@ -9,9 +9,9 @@ project/
 ├── src/            # Lambda handler code, contracts, config, data generators
 ├── docker/         # Dockerfile for the Lambda container image
 ├── scripts/        # Build, push, and utility scripts
-├── tests/          # Unit tests (pytest) and AWS smoke/E2E tests (PowerShell)
+├── tests/          # Unit tests (pytest) and AWS smoke/E2E tests (Python + PowerShell)
 ├── docs/           # Architecture decisions and incident reports
-├── data/           # Sample input data for demo and testing
+├── data/           # Sample input data for demo and testing (gitignored — generate with `python src/data_gen/generate_invoices.py --size 100 --seed 42`)
 └── logs/           # E2E test run artifacts (gitignored)
 ```
 
@@ -55,13 +55,16 @@ tests/
 ├── test_silver_to_gold.py      # Unit: Silver->Gold aggregation
 ├── test_validation.py          # Unit: contract validation rules
 ├── test_data_gen.py            # Unit: synthetic data generator
+├── aws_session.py              # boto3 session helper (verify=False workaround for Python 3.14)
 └── aws/
     ├── smoke/
-    │   ├── e2e_medallion.ps1   # E2E: full chain + S3 + Athena + CloudWatch logs
+    │   ├── e2e_medallion.py    # E2E (primary): full chain + S3 + Athena + CloudWatch logs (Python)
+    │   ├── e2e_medallion.ps1   # E2E (optional): PowerShell equivalent
     │   ├── smoke_s3.ps1
-    │   └── smoke_cloudwatch.ps1
-    ├── precheck/               # Resource existence, IAM, tags, budget checks
-    └── logs/                   # Utilities: download CW logs, export TF outputs
+    │   ├── smoke_cloudwatch.ps1
+    │   └── smoke_invoke.ps1
+    ├── precheck/               # Resource existence, IAM, tags, budget checks (PowerShell)
+    └── gitbash/                # Bash equivalents for CI/Linux
 ```
 
 ## Framework Principles
