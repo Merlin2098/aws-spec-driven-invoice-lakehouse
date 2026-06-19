@@ -47,6 +47,18 @@ Amazon Athena (workgroup: data-platform-dev-invoices)
        (queries on Bronze/Silver/Gold MUST include WHERE partition_ts = '...' — see partition projection note)
 ```
 
+## Architecture Diagram
+
+A Graphviz source diagram covering all Terraform modules, AWS resources, and data flow is
+available at [`docs/architecture.dot`](architecture.dot). Render it with:
+
+```bash
+dot -Tsvg docs/architecture.dot -o docs/architecture.svg
+dot -Tpng docs/architecture.dot -o docs/architecture.png
+```
+
+---
+
 ## Data Layers
 
 All layers reside in a **single S3 data bucket** (`{project}-{env}-data-{account_id}`)
@@ -148,50 +160,70 @@ write no Bronze Parquet.
 
 ## Infrastructure Modules
 
-| Module              | Resources |
-|---------------------|-----------|
-| `infra/s3/`         | 2 S3 buckets: `data` (all Medallion layers) + `athena-results`; `force_destroy = true` |
-| `infra/ecr/`        | 1 ECR private repository; lifecycle policy retains last 5 images; `force_delete = true` |
-| `infra/iam/`        | Shared Lambda execution role: least-privilege S3 + CloudWatch (`invoice-*`) + ECR pull |
-| `infra/monitoring/` | 3 CloudWatch log groups (`for_each`) + 3 error alarms (one per Lambda) |
-| `infra/lambda/`     | 3 Lambda functions (`for_each`), 3 SQS DLQs, 3 `aws_lambda_permission`, 1 `aws_s3_bucket_notification` |
-| `infra/glue/`       | Glue catalog database `invoices_db` + 4 external tables with partition projection |
-| `infra/athena/`     | Athena workgroup; `bytes_scanned_cutoff_per_query = 1 GB`; `force_destroy = true` |
+| Module              | Key resources |
+|---------------------|---------------|
+| `infra/s3/`         | 2 S3 buckets (`{prefix}-data-{account_id}`, `{prefix}-athena-results-{account_id}`); SSE-AES256; versioning suspended; `force_destroy = true` |
+| `infra/ecr/`        | 1 ECR private repository (`{prefix}-invoice-handler`); lifecycle: keep last 5 images, expire untagged after 1 day; `force_delete = true` |
+| `infra/iam/`        | Shared Lambda execution role (`{prefix}-lambda-execution-role`); inline policies: S3 (`GetObject`, `PutObject`, `ListBucket` scoped to data bucket), CloudWatch Logs (scoped to `/aws/lambda/{prefix}-invoice-*`), ECR pull (scoped to repository ARN) |
+| `infra/monitoring/` | 3 CloudWatch log groups (`for_each`), `retention_in_days` configurable (default 7); 3 CloudWatch metric alarms on `Errors ≥ 1 / 5 min` |
+| `infra/lambda/`     | 3 Lambda functions (`for_each` over `locals.functions` map); 3 SQS DLQs with `sqs:SendMessage` inline policy on the shared execution role (IAM cross-module rule — DLQ ARN known only here); 3 `aws_lambda_permission`; 1 `aws_s3_bucket_notification` (singleton) |
+| `infra/glue/`       | Glue catalog database `invoices_db` + 4 external tables (`landing_invoices` CSV, `bronze_invoices`, `silver_invoices`, `gold_invoices_summary` Parquet); partition projection `injected` on `partition_ts` for Bronze/Silver/Gold |
+| `infra/athena/`     | Athena workgroup `{prefix}-invoices`; `bytes_scanned_cutoff_per_query = 1 GB`; result location `s3://{athena-results-bucket}/query-results/`; `force_destroy = true` |
 
-Root `infra/main.tf` also manages: AWS Budget + SNS cost alerts.
+Root `infra/main.tf` also manages: `aws_sns_topic` + `aws_sns_topic_subscription` + `aws_budgets_budget` (conditional on `budget_alert_email != ""`; uses `dynamic "notification"` to avoid the empty-subscriber error).
 
 ## Repository Layout
 
 ```
 docker/
-  Dockerfile                   # Lambda container image (python:3.12 base)
+  Dockerfile                        # Lambda container image (public.ecr.aws/lambda/python:3.12 base)
 src/
   jobs/
-    validator.py               # invoice-validator handler
-    bronze_to_silver.py        # invoice-bronze-to-silver handler
-    silver_to_gold.py          # invoice-silver-to-gold handler
-    invoice_handler.py         # backward-compat shim -> validator.py
+    validator.py                    # invoice-validator handler (canonical implementation)
+    bronze_to_silver.py             # invoice-bronze-to-silver handler
+    silver_to_gold.py               # invoice-silver-to-gold handler
+    invoice_handler.py              # backward-compat shim — re-exports everything from validator.py
   contracts/
-    invoices_contract.json     # JSON Schema contract (informational; row validation is in validator.py)
+    invoices_contract.json          # versioned JSON contract (informational; validation logic lives in validator.py)
   config/
-    invoice_job_config.yaml    # job-level configuration
+    invoice_job_config.yaml         # job-level configuration
   data_gen/
-    generate_invoices.py       # synthetic invoice CSV generator
-  requirements-lambda.txt      # runtime deps: boto3, pyarrow, jsonschema
+    generate_invoices.py            # synthetic invoice CSV generator (--size, --seed flags)
+  requirements-lambda.txt           # runtime deps for the container image: boto3, pyarrow, jsonschema
 scripts/
-  docker_push.sh               # build + push ECR image (invoked by make docker-push)
+  docker_push.sh                    # build (--provenance=false) + tag + push ECR image; invoked by make docker-push
+  windows/
+    run_make.ps1                    # Windows wrapper for make targets
+    setup_env.ps1 / update_venv.ps1
+  linux/
+    setup_env.sh / update_venv.sh
+data/
+  input/
+    invoices.csv                    # gitignored — generate with: python src/data_gen/generate_invoices.py --size 100 --seed 42
 tests/
-  test_handler.py              # unit: validator via invoice_handler shim
-  test_bronze_to_silver.py     # unit: bronze-to-silver enrichment logic
-  test_silver_to_gold.py       # unit: silver-to-gold aggregation logic
-  test_validation.py           # unit: contract validation rules
-  test_data_gen.py             # unit: data generation
-  test_lambda.py               # smoke: invokes a real Lambda via boto3
-  test_athena.py               # smoke: Athena connectivity check
-  aws_session.py               # shared boto3 client factory (SSL workaround)
+  test_handler.py                   # unit: invoice-validator via invoice_handler shim
+  test_bronze_to_silver.py          # unit: Bronze→Silver enrichment logic
+  test_silver_to_gold.py            # unit: Silver→Gold aggregation logic
+  test_validation.py                # unit: contract validation rules
+  test_data_gen.py                  # unit: synthetic data generator
+  test_lambda.py                    # unit: Lambda image configuration (moto)
+  test_athena.py                    # unit: Athena workgroup configuration (moto)
+  aws_session.py                    # shared boto3 client factory (verify=False SSL workaround for Python 3.14)
   aws/
     smoke/
-      e2e_medallion.py         # E2E: full chain + Athena queries + CloudWatch log download
+      e2e_medallion.py              # E2E (primary): full chain + S3 + Athena queries + CloudWatch log download
+      e2e_medallion.ps1             # E2E (PowerShell equivalent)
+      smoke_s3.ps1                  # smoke: S3 bucket existence + upload/read
+      smoke_invoke.ps1              # smoke: direct Lambda invocation
+      smoke_cloudwatch.ps1          # smoke: CloudWatch log group has streams
+    precheck/
+      smoke_resources.ps1           # all core resources (S3, Lambda, Glue, Athena, CW log groups)
+      validate_iam.ps1              # IAM role + inline policies
+      validate_tags.ps1             # mandatory tags on Lambda functions
+      validate_budget.ps1           # monthly AWS Budget exists
+    gitbash/
+      precheck.sh                   # Bash equivalent of precheck/ for CI / Linux
+    README.md                       # usage instructions for all aws/ scripts
 ```
 
 ## Deployment
@@ -222,35 +254,47 @@ terraform destroy
 ## Testing
 
 ```bash
-# Unit tests (no AWS required)
+# Unit tests (44 tests, no AWS required — uses moto mocks)
 make test
 
-# AWS connectivity smoke tests (after terraform apply)
-python tests/test_lambda.py
-python tests/test_athena.py
+# Infrastructure precheck (after terraform apply — PowerShell)
+pwsh tests/aws/precheck/smoke_resources.ps1
+pwsh tests/aws/precheck/validate_iam.ps1
+pwsh tests/aws/precheck/validate_tags.ps1
+pwsh tests/aws/precheck/validate_budget.ps1
 
-# Full E2E Medallion test
+# Precheck (Bash / CI)
+bash tests/aws/gitbash/precheck.sh
+
+# Full E2E Medallion test (Python — primary)
 # Uploads 1 CSV (2 valid + 1 invalid row), waits for all 3 Lambda stages,
-# verifies all 4 S3 layers, queries Bronze + Gold via Athena,
-# downloads CloudWatch logs, scans logs for errors.
+# verifies all 4 S3 layers, queries Bronze + Gold via Athena (get_query_results
+# paginator — no S3 result download), downloads CloudWatch logs, scans for errors.
 python tests/aws/smoke/e2e_medallion.py
 
-# Optional: extend timeouts for slower environments
+# Optional: extend timeouts for slower environments / cold starts
 python tests/aws/smoke/e2e_medallion.py --wait-seconds 120 --athena-poll-seconds 120
+
+# E2E (PowerShell equivalent)
+pwsh tests/aws/smoke/e2e_medallion.ps1
 ```
 
 ### E2E test artifacts
 
-Each run produces a timestamped folder under `logs/e2e/run_<YYYYMMDDHHMMSS>/`:
+Each run produces a timestamped folder under `logs/e2e/run_<YYYYMMDDHHMMSS>/`
+(directory is gitignored):
 
 ```
-e2e_medallion.log               -- PASS/FAIL summary for every check
-cloudwatch_validator.log        -- CloudWatch events from invoice-validator
-cloudwatch_bronze_to_silver.log -- CloudWatch events from invoice-bronze-to-silver
-cloudwatch_silver_to_gold.log   -- CloudWatch events from invoice-silver-to-gold
+e2e_medallion.log               — PASS/FAIL summary for every check
+cloudwatch_validator.log        — CloudWatch events from invoice-validator
+cloudwatch_bronze_to_silver.log — CloudWatch events from invoice-bronze-to-silver
+cloudwatch_silver_to_gold.log   — CloudWatch events from invoice-silver-to-gold
 ```
 
-Athena results are returned inline in `e2e_medallion.log` (not saved as separate CSVs).
+Athena results are printed inline during the run (using the `get_query_results` paginator,
+available immediately after `SUCCEEDED`) and recorded in `e2e_medallion.log`. No separate
+result CSV is downloaded — this avoids the S3 propagation lag that can produce a false FAIL
+immediately after query completion.
 
 ## Known Issues
 

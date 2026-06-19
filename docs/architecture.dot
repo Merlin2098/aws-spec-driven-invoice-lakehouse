@@ -1,0 +1,623 @@
+// Invoice Lakehouse — Architecture Diagram
+// Generated from: infra/, src/jobs/, docker/Dockerfile
+// Render: dot -Tsvg docs/architecture.dot -o docs/architecture.svg
+//         dot -Tpng docs/architecture.dot -o docs/architecture.png
+
+digraph InvoiceLakehouse {
+
+  // ── Global layout ──────────────────────────────────────────────
+  graph [
+    rankdir    = TB
+    splines    = polyline
+    nodesep    = 0.6
+    ranksep    = 0.9
+    fontname   = "Helvetica"
+    fontsize   = 11
+    label      = "Invoice Lakehouse — AWS Architecture\n(Terraform modules + data flow)"
+    labelloc   = t
+    bgcolor    = "#F8F9FA"
+    pad        = 0.5
+  ]
+  node [fontname="Helvetica" fontsize=10 style=filled]
+  edge [fontname="Helvetica" fontsize=9]
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Developer / CI toolchain (outside AWS)
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_dev {
+    label     = "Developer / CI"
+    style     = dashed
+    color     = "#AAAAAA"
+    bgcolor   = "#F0F0F0"
+    fontcolor = "#555555"
+
+    docker_build [
+      label     = "docker build\n--platform linux/amd64\n--provenance=false"
+      shape     = rect
+      fillcolor = "#FFFDE7"
+      color     = "#F9A825"
+    ]
+
+    terraform [
+      label     = "Terraform\n(local backend)"
+      shape     = rect
+      fillcolor = "#FFFDE7"
+      color     = "#F9A825"
+    ]
+
+    tests_unit [
+      label     = "pytest\n(44 unit tests)"
+      shape     = rect
+      fillcolor = "#FFFDE7"
+      color     = "#F9A825"
+    ]
+
+    e2e_test [
+      label     = "e2e_medallion.py\n(S3 + Athena + CW)"
+      shape     = rect
+      fillcolor = "#FFFDE7"
+      color     = "#F9A825"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — ECR
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_ecr {
+    label     = "module: ecr"
+    style     = filled
+    color     = "#CC3311"
+    bgcolor   = "#FFF3F0"
+    fontcolor = "#CC3311"
+
+    ecr_repo [
+      label     = "aws_ecr_repository\n{prefix}-invoice-handler\nforce_delete=true"
+      shape     = cylinder
+      fillcolor = "#FFCDD2"
+      color     = "#CC3311"
+    ]
+
+    ecr_policy [
+      label     = "aws_ecr_lifecycle_policy\nkeep last 5 images\nexpire untagged 1d"
+      shape     = note
+      fillcolor = "#FFEBEE"
+      color     = "#CC3311"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — S3
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_s3 {
+    label     = "module: s3"
+    style     = filled
+    color     = "#007BFF"
+    bgcolor   = "#EBF5FF"
+    fontcolor = "#007BFF"
+
+    s3_data [
+      label     = "aws_s3_bucket\n{prefix}-data-{account_id}\nSSE-AES256 | no versioning\nforce_destroy=true"
+      shape     = cylinder
+      fillcolor = "#BBDEFB"
+      color     = "#1565C0"
+    ]
+
+    s3_athena [
+      label     = "aws_s3_bucket\n{prefix}-athena-results-{account_id}\nSSE-AES256 | no versioning"
+      shape     = cylinder
+      fillcolor = "#BBDEFB"
+      color     = "#1565C0"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — IAM
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_iam {
+    label     = "module: iam"
+    style     = filled
+    color     = "#E91E63"
+    bgcolor   = "#FCE4EC"
+    fontcolor = "#880E4F"
+
+    iam_role [
+      label     = "aws_iam_role\n{prefix}-lambda-execution-role\nassume: lambda.amazonaws.com"
+      shape     = octagon
+      fillcolor = "#F8BBD9"
+      color     = "#880E4F"
+    ]
+
+    iam_s3_policy [
+      label     = "inline policy: s3\nGetObject PutObject\nListBucket → data bucket"
+      shape     = note
+      fillcolor = "#FCE4EC"
+      color     = "#880E4F"
+    ]
+
+    iam_logs_policy [
+      label     = "inline policy: logs\nCreateLogStream\nPutLogEvents → /aws/lambda/*"
+      shape     = note
+      fillcolor = "#FCE4EC"
+      color     = "#880E4F"
+    ]
+
+    iam_ecr_policy [
+      label     = "inline policy: ecr\nGetAuthorizationToken\nBatchGetImage → ecr repo"
+      shape     = note
+      fillcolor = "#FCE4EC"
+      color     = "#880E4F"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — Monitoring
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_monitoring {
+    label     = "module: monitoring"
+    style     = filled
+    color     = "#6A1B9A"
+    bgcolor   = "#F3E5F5"
+    fontcolor = "#4A148C"
+
+    cw_lg_validator [
+      label     = "aws_cloudwatch_log_group\n/aws/lambda/{prefix}-invoice-validator\nretention=7d"
+      shape     = rect
+      fillcolor = "#E1BEE7"
+      color     = "#4A148C"
+    ]
+
+    cw_lg_b2s [
+      label     = "aws_cloudwatch_log_group\n/aws/lambda/{prefix}-invoice-bronze-to-silver\nretention=7d"
+      shape     = rect
+      fillcolor = "#E1BEE7"
+      color     = "#4A148C"
+    ]
+
+    cw_lg_s2g [
+      label     = "aws_cloudwatch_log_group\n/aws/lambda/{prefix}-invoice-silver-to-gold\nretention=7d"
+      shape     = rect
+      fillcolor = "#E1BEE7"
+      color     = "#4A148C"
+    ]
+
+    cw_alarm_validator [
+      label     = "aws_cloudwatch_metric_alarm\n{prefix}-validator-errors\nErrors ≥ 1 / 5min"
+      shape     = diamond
+      fillcolor = "#CE93D8"
+      color     = "#4A148C"
+    ]
+
+    cw_alarm_b2s [
+      label     = "aws_cloudwatch_metric_alarm\n{prefix}-bronze-to-silver-errors\nErrors ≥ 1 / 5min"
+      shape     = diamond
+      fillcolor = "#CE93D8"
+      color     = "#4A148C"
+    ]
+
+    cw_alarm_s2g [
+      label     = "aws_cloudwatch_metric_alarm\n{prefix}-silver-to-gold-errors\nErrors ≥ 1 / 5min"
+      shape     = diamond
+      fillcolor = "#CE93D8"
+      color     = "#4A148C"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — Lambda
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_lambda {
+    label     = "module: lambda"
+    style     = filled
+    color     = "#FF6600"
+    bgcolor   = "#FFF3E0"
+    fontcolor = "#E65100"
+
+    // S3 trigger singleton
+    s3_notification [
+      label     = "aws_s3_bucket_notification\n(singleton — 1 per bucket)\n3 lambda_function blocks"
+      shape     = hexagon
+      fillcolor = "#FFE0B2"
+      color     = "#E65100"
+    ]
+
+    // Lambda functions
+    fn_validator [
+      label     = "aws_lambda_function\n{prefix}-invoice-validator\ncmd: src.jobs.validator.handler\nImage | 300s | 256MB"
+      shape     = rect
+      fillcolor = "#FFB74D"
+      color     = "#E65100"
+    ]
+
+    fn_b2s [
+      label     = "aws_lambda_function\n{prefix}-invoice-bronze-to-silver\ncmd: src.jobs.bronze_to_silver.handler\nImage | 300s | 256MB"
+      shape     = rect
+      fillcolor = "#FFB74D"
+      color     = "#E65100"
+    ]
+
+    fn_s2g [
+      label     = "aws_lambda_function\n{prefix}-invoice-silver-to-gold\ncmd: src.jobs.silver_to_gold.handler\nImage | 300s | 256MB"
+      shape     = rect
+      fillcolor = "#FFB74D"
+      color     = "#E65100"
+    ]
+
+    // DLQs
+    dlq_validator [
+      label     = "aws_sqs_queue\n{prefix}-invoice-validator-dlq\nretention=14d"
+      shape     = trapezium
+      fillcolor = "#FFCC80"
+      color     = "#E65100"
+    ]
+
+    dlq_b2s [
+      label     = "aws_sqs_queue\n{prefix}-invoice-bronze-to-silver-dlq\nretention=14d"
+      shape     = trapezium
+      fillcolor = "#FFCC80"
+      color     = "#E65100"
+    ]
+
+    dlq_s2g [
+      label     = "aws_sqs_queue\n{prefix}-invoice-silver-to-gold-dlq\nretention=14d"
+      shape     = trapezium
+      fillcolor = "#FFCC80"
+      color     = "#E65100"
+    ]
+
+    // Lambda permissions
+    perm_validator [
+      label     = "aws_lambda_permission\nallow_s3 [validator]\nprincipal=s3.amazonaws.com"
+      shape     = note
+      fillcolor = "#FFF3E0"
+      color     = "#E65100"
+    ]
+
+    perm_b2s [
+      label     = "aws_lambda_permission\nallow_s3 [bronze_to_silver]\nprincipal=s3.amazonaws.com"
+      shape     = note
+      fillcolor = "#FFF3E0"
+      color     = "#E65100"
+    ]
+
+    perm_s2g [
+      label     = "aws_lambda_permission\nallow_s3 [silver_to_gold]\nprincipal=s3.amazonaws.com"
+      shape     = note
+      fillcolor = "#FFF3E0"
+      color     = "#E65100"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — Glue
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_glue {
+    label     = "module: glue"
+    style     = filled
+    color     = "#2E7D32"
+    bgcolor   = "#E8F5E9"
+    fontcolor = "#1B5E20"
+
+    glue_db [
+      label     = "aws_glue_catalog_database\ninvoices_db"
+      shape     = rect
+      fillcolor = "#A5D6A7"
+      color     = "#1B5E20"
+    ]
+
+    glue_landing [
+      label     = "aws_glue_catalog_table\nlanding_invoices\nCSV | OpenCSVSerde\nlanding/incoming/"
+      shape     = folder
+      fillcolor = "#C8E6C9"
+      color     = "#1B5E20"
+    ]
+
+    glue_bronze [
+      label     = "aws_glue_catalog_table\nbronze_invoices\nParquet SNAPPY\npartition_ts injected"
+      shape     = folder
+      fillcolor = "#C8E6C9"
+      color     = "#1B5E20"
+    ]
+
+    glue_silver [
+      label     = "aws_glue_catalog_table\nsilver_invoices\nParquet SNAPPY\npartition_ts injected"
+      shape     = folder
+      fillcolor = "#C8E6C9"
+      color     = "#1B5E20"
+    ]
+
+    glue_gold [
+      label     = "aws_glue_catalog_table\ngold_invoices_summary\nParquet SNAPPY\npartition_ts injected"
+      shape     = folder
+      fillcolor = "#C8E6C9"
+      color     = "#1B5E20"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Terraform module — Athena
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_athena {
+    label     = "module: athena"
+    style     = filled
+    color     = "#00695C"
+    bgcolor   = "#E0F2F1"
+    fontcolor = "#004D40"
+
+    athena_wg [
+      label     = "aws_athena_workgroup\n{prefix}-invoices\ncutoff=1GB\nforce_destroy=true"
+      shape     = rect
+      fillcolor = "#80CBC4"
+      color     = "#004D40"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SUBGRAPH: Budget + SNS (root module — conditional)
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_budget {
+    label     = "root module: budget + sns (conditional)"
+    style     = filled
+    color     = "#795548"
+    bgcolor   = "#EFEBE9"
+    fontcolor = "#4E342E"
+
+    sns_topic [
+      label     = "aws_sns_topic\n{prefix}-budget-alerts"
+      shape     = oval
+      fillcolor = "#D7CCC8"
+      color     = "#4E342E"
+    ]
+
+    budget [
+      label     = "aws_budgets_budget\n$25/month\nalert 80% actual\nalert 100% forecast"
+      shape     = rect
+      fillcolor = "#D7CCC8"
+      color     = "#4E342E"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // DATA LAYER NODES (logical — S3 prefixes)
+  // ═══════════════════════════════════════════════════════════════
+  subgraph cluster_datalayers {
+    label     = "S3 Data Layers (s3://{prefix}-data-{account_id}/)"
+    style     = filled
+    color     = "#1565C0"
+    bgcolor   = "#E3F2FD"
+    fontcolor = "#0D47A1"
+    rank      = same
+
+    layer_landing [
+      label     = "LANDING\nlanding/incoming/\n*.csv"
+      shape     = rect
+      fillcolor = "#90CAF9"
+      color     = "#0D47A1"
+      style     = "filled,bold"
+    ]
+
+    layer_bronze [
+      label     = "BRONZE\nbronze/invoices/\npartition_ts=YYYYMMDDHHMMSS/\n*.parquet"
+      shape     = rect
+      fillcolor = "#CD7F32"
+      color     = "#6D4C41"
+      fontcolor = "#FFFFFF"
+      style     = "filled,bold"
+    ]
+
+    layer_silver [
+      label     = "SILVER\nsilver/invoices/\npartition_ts=YYYYMMDDHHMMSS/\n*.parquet"
+      shape     = rect
+      fillcolor = "#9E9E9E"
+      color     = "#424242"
+      fontcolor = "#FFFFFF"
+      style     = "filled,bold"
+    ]
+
+    layer_gold [
+      label     = "GOLD\ngold/invoices_summary/\npartition_ts=YYYYMMDDHHMMSS/\n*.parquet"
+      shape     = rect
+      fillcolor = "#FFC107"
+      color     = "#F57F17"
+      style     = "filled,bold"
+    ]
+
+    layer_rejected [
+      label     = "REJECTED\nrejected/invoices/\n*.csv + rejection_reason"
+      shape     = rect
+      fillcolor = "#EF9A9A"
+      color     = "#B71C1C"
+      style     = "filled,bold"
+    ]
+
+    layer_marker [
+      label     = "IDEMPOTENCY\nbronze/invoices/_processed/\n{eTag}.marker"
+      shape     = rect
+      fillcolor = "#E0E0E0"
+      color     = "#757575"
+      style     = "filled,dashed"
+    ]
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Developer toolchain → AWS
+  // ═══════════════════════════════════════════════════════════════
+
+  docker_build -> ecr_repo        [label="docker push\n:latest + :{sha}" color="#CC3311" style=bold]
+  terraform    -> ecr_repo        [label="module.ecr\napply" color="#CC3311" style=dashed]
+  terraform    -> s3_data         [label="module.s3\napply" color="#1565C0" style=dashed]
+  terraform    -> s3_athena       [label="module.s3\napply" color="#1565C0" style=dashed]
+  terraform    -> iam_role        [label="module.iam\napply" color="#E91E63" style=dashed]
+  terraform    -> fn_validator    [label="module.lambda\napply" color="#FF6600" style=dashed]
+  terraform    -> glue_db         [label="module.glue\napply" color="#2E7D32" style=dashed]
+  terraform    -> athena_wg       [label="module.athena\napply" color="#00695C" style=dashed]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: ECR → Lambda (image pull at runtime)
+  // ═══════════════════════════════════════════════════════════════
+
+  ecr_repo -> fn_validator [label="image_uri\n{repo}:{tag}" color="#CC3311"]
+  ecr_repo -> fn_b2s       [label="image_uri\n{repo}:{tag}" color="#CC3311"]
+  ecr_repo -> fn_s2g       [label="image_uri\n{repo}:{tag}" color="#CC3311"]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: IAM → Lambda (role attachment)
+  // ═══════════════════════════════════════════════════════════════
+
+  iam_role -> iam_s3_policy   [style=dashed arrowhead=none color="#880E4F"]
+  iam_role -> iam_logs_policy [style=dashed arrowhead=none color="#880E4F"]
+  iam_role -> iam_ecr_policy  [style=dashed arrowhead=none color="#880E4F"]
+
+  iam_role -> fn_validator [label="execution_role_arn" color="#E91E63"]
+  iam_role -> fn_b2s       [label="execution_role_arn" color="#E91E63"]
+  iam_role -> fn_s2g       [label="execution_role_arn" color="#E91E63"]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Monitoring → Lambda (log group binding)
+  // ═══════════════════════════════════════════════════════════════
+
+  cw_lg_validator -> fn_validator [label="logging_config\nlog_group" color="#6A1B9A" style=dashed]
+  cw_lg_b2s       -> fn_b2s       [label="logging_config\nlog_group" color="#6A1B9A" style=dashed]
+  cw_lg_s2g       -> fn_s2g       [label="logging_config\nlog_group" color="#6A1B9A" style=dashed]
+
+  cw_alarm_validator -> cw_lg_validator [arrowhead=none color="#6A1B9A" style=dashed]
+  cw_alarm_b2s       -> cw_lg_b2s       [arrowhead=none color="#6A1B9A" style=dashed]
+  cw_alarm_s2g       -> cw_lg_s2g       [arrowhead=none color="#6A1B9A" style=dashed]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Lambda DLQs
+  // ═══════════════════════════════════════════════════════════════
+
+  fn_validator -> dlq_validator [label="dead_letter_config\non failure" color="#FF6600" style=dashed]
+  fn_b2s       -> dlq_b2s       [label="dead_letter_config\non failure" color="#FF6600" style=dashed]
+  fn_s2g       -> dlq_s2g       [label="dead_letter_config\non failure" color="#FF6600" style=dashed]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: S3 notification → Lambda permissions
+  // ═══════════════════════════════════════════════════════════════
+
+  s3_notification -> perm_validator [style=dashed arrowhead=none color="#E65100"]
+  s3_notification -> perm_b2s       [style=dashed arrowhead=none color="#E65100"]
+  s3_notification -> perm_s2g       [style=dashed arrowhead=none color="#E65100"]
+
+  perm_validator -> fn_validator [color="#E65100" style=dashed]
+  perm_b2s       -> fn_b2s       [color="#E65100" style=dashed]
+  perm_s2g       -> fn_s2g       [color="#E65100" style=dashed]
+
+  s3_data -> s3_notification [label="bucket notification\n(singleton)" color="#1565C0" style=bold]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: DATA FLOW (core pipeline)
+  // ═══════════════════════════════════════════════════════════════
+
+  // Upload → Landing
+  layer_landing -> fn_validator [
+    label     = "S3 ObjectCreated:*\nprefix: landing/incoming/"
+    color     = "#0D47A1"
+    style     = bold
+    penwidth  = 2
+  ]
+
+  // Validator → Bronze (valid rows)
+  fn_validator -> layer_bronze [
+    label     = "valid rows\nbronze/invoices/\npartition_ts=…/*.parquet"
+    color     = "#CD7F32"
+    style     = bold
+    penwidth  = 2
+    fontcolor = "#6D4C41"
+  ]
+
+  // Validator → Rejected (invalid rows)
+  fn_validator -> layer_rejected [
+    label     = "invalid rows\nrejected/invoices/\n+rejection_reason"
+    color     = "#B71C1C"
+    style     = bold
+    penwidth  = 2
+  ]
+
+  // Validator → Marker
+  fn_validator -> layer_marker [
+    label     = "ETag marker\n(idempotency)"
+    color     = "#757575"
+    style     = dashed
+  ]
+
+  // Bronze → B2S Lambda
+  layer_bronze -> fn_b2s [
+    label     = "S3 ObjectCreated:*\nprefix: bronze/invoices/\nsuffix: .parquet"
+    color     = "#CD7F32"
+    style     = bold
+    penwidth  = 2
+  ]
+
+  // B2S → Silver (enriched: amount_eur, invoice_month, UPPER customer_id)
+  fn_b2s -> layer_silver [
+    label     = "enriched rows\nsilver/invoices/\npartition_ts=…/*.parquet"
+    color     = "#616161"
+    style     = bold
+    penwidth  = 2
+  ]
+
+  // Silver → S2G Lambda
+  layer_silver -> fn_s2g [
+    label     = "S3 ObjectCreated:*\nprefix: silver/invoices/\nsuffix: .parquet"
+    color     = "#616161"
+    style     = bold
+    penwidth  = 2
+  ]
+
+  // S2G → Gold (aggregated: GROUP BY customer_id, invoice_month)
+  fn_s2g -> layer_gold [
+    label     = "aggregated KPIs\ngold/invoices_summary/\npartition_ts=…/*.parquet"
+    color     = "#F57F17"
+    style     = bold
+    penwidth  = 2
+  ]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Glue catalog ↔ S3 data layers
+  // ═══════════════════════════════════════════════════════════════
+
+  glue_db -> glue_landing [arrowhead=none color="#2E7D32" style=dashed]
+  glue_db -> glue_bronze  [arrowhead=none color="#2E7D32" style=dashed]
+  glue_db -> glue_silver  [arrowhead=none color="#2E7D32" style=dashed]
+  glue_db -> glue_gold    [arrowhead=none color="#2E7D32" style=dashed]
+
+  glue_landing -> layer_landing  [label="EXTERNAL\nlocation" color="#2E7D32" style=dashed arrowhead=open]
+  glue_bronze  -> layer_bronze   [label="EXTERNAL\nlocation" color="#2E7D32" style=dashed arrowhead=open]
+  glue_silver  -> layer_silver   [label="EXTERNAL\nlocation" color="#2E7D32" style=dashed arrowhead=open]
+  glue_gold    -> layer_gold     [label="EXTERNAL\nlocation" color="#2E7D32" style=dashed arrowhead=open]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Athena → Glue + result bucket
+  // ═══════════════════════════════════════════════════════════════
+
+  athena_wg -> glue_db   [label="reads catalog\nfrom invoices_db" color="#004D40" style=dashed]
+  athena_wg -> s3_athena [label="query results\nquery-results/" color="#004D40" style=dashed]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Budget → SNS
+  // ═══════════════════════════════════════════════════════════════
+
+  budget -> sns_topic [label="alert 80% actual\nalert 100% forecast" color="#795548"]
+  ecr_policy -> ecr_repo [arrowhead=none style=dashed color="#CC3311"]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: Tests
+  // ═══════════════════════════════════════════════════════════════
+
+  tests_unit -> fn_validator [label="moto mocks\nS3 events" color="#F9A825" style=dashed]
+  tests_unit -> fn_b2s       [label="moto mocks" color="#F9A825" style=dashed]
+  tests_unit -> fn_s2g       [label="moto mocks" color="#F9A825" style=dashed]
+
+  e2e_test -> layer_landing  [label="upload\ntest CSV" color="#F9A825" style=dashed]
+  e2e_test -> athena_wg      [label="query bronze\nand gold" color="#F9A825" style=dashed]
+  e2e_test -> cw_lg_validator [label="scan logs\nfor errors" color="#F9A825" style=dashed]
+
+  // ═══════════════════════════════════════════════════════════════
+  // EDGES: IAM policies scope S3 + ECR
+  // ═══════════════════════════════════════════════════════════════
+
+  iam_s3_policy  -> s3_data   [label="scoped to\ndata_bucket_arn" color="#880E4F" style=dotted arrowhead=open]
+  iam_ecr_policy -> ecr_repo  [label="scoped to\nrepository_arn"  color="#880E4F" style=dotted arrowhead=open]
+
+}
