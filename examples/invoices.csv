@@ -1,0 +1,6 @@
+invoice_id,invoice_date,customer_id,amount
+INV-001,2026-06-17,acme-corp,1500.00
+INV-002,2026-06-17,globex,-50.00
+INV-003,,,
+INV-004,2026-06-18,acme-corp,500.00
+INV-005,2026-06-20,globex,800.00
