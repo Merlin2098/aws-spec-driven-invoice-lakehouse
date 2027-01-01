@@ -1,5 +1,4 @@
 """Unit tests for invoice validation logic."""
-import pytest
 
 from src.jobs.invoice_handler import _validate_row, validate_rows
 

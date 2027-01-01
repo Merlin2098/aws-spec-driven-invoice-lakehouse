@@ -7,4 +7,4 @@ layers:
   silver_prefix: silver/invoices/
   rejected_prefix: rejected/invoices/
   processed_marker_prefix: bronze/invoices/_processed/
-partition_key: partition_date
+partition_key: partition_ts

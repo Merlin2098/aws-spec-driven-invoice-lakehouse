@@ -9,8 +9,8 @@
 
 ```
 You are an AI agent working inside the Invoice Lakehouse repository.
-Before doing anything, read AGENTS.md — all rules, approval boundaries, and
-skill discovery instructions there apply to every task below.
+Before doing anything, read AGENTS.md — all rules and approval boundaries there
+apply to every task below.
 
 Your goal is to build and verify a working Medallion pipeline on AWS from the
 specs in this repository. Work through the phases below in order. Do not
@@ -31,8 +31,7 @@ proceed to the next phase until the current one is complete and verified.
    - specs/data/data-product-spec.md
    - specs/framework/framework-spec.md
    - specs/generation/generation-spec.md
-4. Read ai/skills.yaml to discover the relevant skills for this project.
-5. Search the repository for existing implementations before creating any file.
+4. Search the repository for existing implementations before creating any file.
    Prefer modifying or extending existing files over creating new ones.
 
 ---
@@ -48,22 +47,18 @@ before continuing.
 
 ---
 
-## Phase 2 — Deploy base infrastructure
+## Phase 2 — Create the ECR repository
 
 From infra/:
 
   terraform init
-  terraform apply -var="image_tag=latest"
+  terraform apply -target=module.ecr
 
-Expected resources created: S3 (×2), ECR (×1), IAM role + policies, Lambda (×3),
-SQS DLQ (×3), Glue DB + 4 external tables, Athena workgroup, CloudWatch log
-groups (×3) + metric alarms (×3), AWS Budget + SNS topic.
+Lambda cannot be created until its image exists in ECR, so only the repository is
+created here.
 
 STOP — do not run terraform apply without user approval (AGENTS.md boundary).
 Present the plan output and wait for explicit confirmation before applying.
-
-After apply, the Lambda functions will show an image error — this is expected
-because the ECR image does not exist yet. Continue to Phase 3.
 
 ---
 
@@ -83,7 +78,7 @@ Prerequisite: Docker Desktop must be running with linux/amd64 support.
 
 ---
 
-## Phase 4 — Re-apply Terraform with the real image tag
+## Phase 4 — Deploy the full infrastructure
 
   IMAGE_TAG=$(git rev-parse --short HEAD)
   cd infra
@@ -91,7 +86,11 @@ Prerequisite: Docker Desktop must be running with linux/amd64 support.
 
 STOP — present the plan and wait for user approval before applying.
 
-After this apply all three Lambda functions are updated and the pipeline is live.
+Expected resources created: S3 (×2), ECR (×1), IAM role + policies, Lambda (×3),
+SQS DLQ (×3), Glue DB + 4 external tables, Athena workgroup, CloudWatch log
+groups (×3) + metric alarms (×3), AWS Budget + SNS topic.
+
+After this apply the pipeline is live.
 
 ---
 
@@ -170,17 +169,6 @@ The destroy succeeds without manual intervention because:
   infra/ modules: s3, ecr, iam, lambda, glue, athena, monitoring
   src/jobs/: validator.py, bronze_to_silver.py, silver_to_gold.py
   tests/: unit tests (pytest) + tests/aws/smoke/ (E2E Python + PowerShell)
-
-### Skill usage (AGENTS.md)
-Discover relevant skills automatically from ai/skills/ without explicit invocation:
-- Lambda + ECR: ai/skills/aws/lambda_functions.md
-- Terraform style: ai/skills/terraform/terraform_style.md, modules.md
-- IAM: ai/skills/aws/iam_policies.md, ai/skills/terraform/iam_least_privilege.md
-- Athena: ai/skills/data/athena_patterns.md
-- Glue: ai/skills/aws/glue_jobs.md
-- Testing: ai/skills/python/python_testing_quality.md, ai/skills/aws/aws_smoke_testing.md
-- Logging: ai/skills/aws/cloudwatch_logging.md
-- Budgets/governance: ai/skills/terraform/terraform_governance.md
 
 ---
 

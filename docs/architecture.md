@@ -192,22 +192,18 @@ src/
   requirements-lambda.txt           # runtime deps for the container image: boto3, pyarrow, jsonschema
 scripts/
   docker_push.sh                    # build (--provenance=false) + tag + push ECR image; invoked by make docker-push
-  windows/
-    run_make.ps1                    # Windows wrapper for make targets
-    setup_env.ps1 / update_venv.ps1
-  linux/
-    setup_env.sh / update_venv.sh
+  demo.py                           # runs the whole pipeline locally with a mocked S3; invoked by make demo
 data/
   input/
     invoices.csv                    # gitignored — generate with: python src/data_gen/generate_invoices.py --size 100 --seed 42
 tests/
-  test_handler.py                   # unit: invoice-validator via invoice_handler shim
+  test_handler.py                   # imports + STS connectivity (marker: aws)
   test_bronze_to_silver.py          # unit: Bronze→Silver enrichment logic
   test_silver_to_gold.py            # unit: Silver→Gold aggregation logic
   test_validation.py                # unit: contract validation rules
   test_data_gen.py                  # unit: synthetic data generator
-  test_lambda.py                    # unit: Lambda image configuration (moto)
-  test_athena.py                    # unit: Athena workgroup configuration (moto)
+  test_lambda.py                    # smoke: invokes a real Lambda (marker: aws)
+  test_athena.py                    # smoke: lists real Athena workgroups (marker: aws)
   aws_session.py                    # shared boto3 client factory (verify=False SSL workaround for Python 3.14)
   aws/
     smoke/
@@ -232,14 +228,14 @@ tests/
 # 1. Initialize Terraform (first time only)
 cd infra && terraform init
 
-# 2. Apply infrastructure (creates ECR + all other resources)
-terraform apply -var="image_tag=latest"
+# 2. Create the ECR repository (Lambda needs the image to exist first)
+terraform apply -target=module.ecr
 
 # 3. Build and push the Lambda container image (from repo root)
 cd ..
 make docker-push
 
-# 4. Re-apply to update Lambda functions with the new image tag
+# 4. Create everything else with that image
 cd infra
 terraform apply -var="image_tag=<sha>"
 
@@ -254,8 +250,11 @@ terraform destroy
 ## Testing
 
 ```bash
-# Unit tests (44 tests, no AWS required — uses moto mocks)
+# Unit tests (no AWS required — uses moto mocks)
 make test
+
+# Connectivity tests against a real AWS account
+uv run pytest -m aws
 
 # Infrastructure precheck (after terraform apply — PowerShell)
 pwsh tests/aws/precheck/smoke_resources.ps1

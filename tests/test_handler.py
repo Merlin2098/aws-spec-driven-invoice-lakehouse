@@ -1,4 +1,5 @@
 """Smoke test: verifica imports y conectividad básica con AWS SDK."""
+import pytest
 from botocore.exceptions import ClientError, NoCredentialsError
 
 from aws_session import get_client
@@ -10,6 +11,7 @@ def test_imports():
     print("  OK - imports correctos")
 
 
+@pytest.mark.aws
 def test_aws_connection():
     client = get_client("sts")
     try:

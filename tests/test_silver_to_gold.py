@@ -27,8 +27,8 @@ from src.jobs.silver_to_gold import (
 pytestmark = pytest.mark.skipif(not MOTO_AVAILABLE, reason="moto not installed")
 
 BUCKET = "test-invoice-lakehouse"
-PARTITION_DATE = "2026-06-16"
-SILVER_KEY = f"{SILVER_PREFIX}/partition_date={PARTITION_DATE}/invoices.parquet"
+PARTITION_TS = "20260616120000"
+SILVER_KEY = f"{SILVER_PREFIX}/partition_ts={PARTITION_TS}/invoices.parquet"
 
 SILVER_SCHEMA = pa.schema([
     pa.field("invoice_id", pa.string()),
@@ -39,7 +39,7 @@ SILVER_SCHEMA = pa.schema([
     pa.field("invoice_month", pa.string()),
     pa.field("source_file", pa.string()),
     pa.field("processed_at", pa.timestamp("us", tz="UTC")),
-    pa.field("partition_date", pa.string()),
+    pa.field("partition_ts", pa.string()),
 ])
 
 # Two rows for CUSTOMER001/2026-01, one for CUSTOMER002/2026-01
@@ -53,7 +53,7 @@ SAMPLE_SILVER_ROWS = [
         "invoice_month": "2026-01",
         "source_file": "landing/incoming/invoices.csv",
         "processed_at": datetime(2026, 6, 16, 12, 0, 0, tzinfo=timezone.utc),
-        "partition_date": PARTITION_DATE,
+        "partition_ts": PARTITION_TS,
     },
     {
         "invoice_id": "INV-002",
@@ -64,7 +64,7 @@ SAMPLE_SILVER_ROWS = [
         "invoice_month": "2026-01",
         "source_file": "landing/incoming/invoices.csv",
         "processed_at": datetime(2026, 6, 16, 12, 0, 0, tzinfo=timezone.utc),
-        "partition_date": PARTITION_DATE,
+        "partition_ts": PARTITION_TS,
     },
     {
         "invoice_id": "INV-003",
@@ -75,7 +75,7 @@ SAMPLE_SILVER_ROWS = [
         "invoice_month": "2026-01",
         "source_file": "landing/incoming/invoices.csv",
         "processed_at": datetime(2026, 6, 16, 12, 0, 0, tzinfo=timezone.utc),
-        "partition_date": PARTITION_DATE,
+        "partition_ts": PARTITION_TS,
     },
 ]
 
@@ -92,7 +92,7 @@ def _write_silver_parquet(s3_client, rows: list[dict]) -> None:
 
 
 def _read_gold_parquet(s3_client) -> pa.Table:
-    gold_prefix = f"{GOLD_PREFIX}/partition_date={PARTITION_DATE}/"
+    gold_prefix = f"{GOLD_PREFIX}/partition_ts={PARTITION_TS}/"
     objs = s3_client.list_objects_v2(Bucket=BUCKET, Prefix=gold_prefix)
     key = objs["Contents"][0]["Key"]
     response = s3_client.get_object(Bucket=BUCKET, Key=key)
@@ -109,7 +109,7 @@ class TestAggregateRows:
 
     def test_two_rows_same_group_aggregated(self):
         table = self._make_table(SAMPLE_SILVER_ROWS[:2])
-        result = _aggregate_rows(table, PARTITION_DATE)
+        result = _aggregate_rows(table, PARTITION_TS)
         assert len(result) == 1
         assert result[0]["invoice_count"] == 2
         assert result[0]["total_amount"] == Decimal("300.00")
@@ -117,16 +117,16 @@ class TestAggregateRows:
 
     def test_multiple_groups_produce_multiple_rows(self):
         table = self._make_table(SAMPLE_SILVER_ROWS)
-        result = _aggregate_rows(table, PARTITION_DATE)
+        result = _aggregate_rows(table, PARTITION_TS)
         assert len(result) == 2
         counts = {r["customer_id"]: r["invoice_count"] for r in result}
         assert counts["CUSTOMER001"] == 2
         assert counts["CUSTOMER002"] == 1
 
-    def test_partition_date_set_on_all_rows(self):
+    def test_partition_ts_set_on_all_rows(self):
         table = self._make_table(SAMPLE_SILVER_ROWS)
-        result = _aggregate_rows(table, PARTITION_DATE)
-        assert all(r["partition_date"] == PARTITION_DATE for r in result)
+        result = _aggregate_rows(table, PARTITION_TS)
+        assert all(r["partition_ts"] == PARTITION_TS for r in result)
 
 
 @mock_aws
@@ -171,10 +171,10 @@ class TestProcessSilverFile:
             "Records": [{
                 "s3": {
                     "bucket": {"name": BUCKET},
-                    "object": {"key": "silver/invoices/partition_date=2026-06-16/data.csv"},
+                    "object": {"key": "silver/invoices/partition_ts=20260616120000/data.csv"},
                 }
             }]
         }
-        s3 = self._setup()
+        self._setup()
         result = handler(event, None)
         assert result["status"] == "skipped"
