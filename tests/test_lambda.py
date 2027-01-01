@@ -1,10 +1,13 @@
 """Smoke test: invoca una Lambda real en AWS."""
 import json
+
+import pytest
 from botocore.exceptions import ClientError
 
 from aws_session import get_client
 
 
+@pytest.mark.aws
 def test_lambda_invoke():
     client = get_client("lambda")
     try:

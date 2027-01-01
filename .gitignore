@@ -25,7 +25,7 @@ spec/
 # =========================
 # 🧪 Logs & runtime artifacts
 # =========================
-logs/
+/logs/
 *.log
 
 # Custom artifacts (zips, outputs)
@@ -89,6 +89,6 @@ docs/prompt
 
 # Missing entries from template .gitignore
 ai/
-data/
+/data/
 /prompt/
 .claude/settings.local.json

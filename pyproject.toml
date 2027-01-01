@@ -68,3 +68,9 @@ dev-cloud = [
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-m 'not aws'"
+markers = ["aws: requires real AWS credentials (run with: pytest -m aws)"]

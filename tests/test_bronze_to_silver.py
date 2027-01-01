@@ -28,8 +28,8 @@ from src.jobs.bronze_to_silver import (
 pytestmark = pytest.mark.skipif(not MOTO_AVAILABLE, reason="moto not installed")
 
 BUCKET = "test-invoice-lakehouse"
-PARTITION_DATE = "2026-06-16"
-BRONZE_KEY = f"{BRONZE_PREFIX}/partition_date={PARTITION_DATE}/invoices.parquet"
+PARTITION_TS = "20260616120000"
+BRONZE_KEY = f"{BRONZE_PREFIX}/partition_ts={PARTITION_TS}/invoices.parquet"
 
 BRONZE_SCHEMA = pa.schema([
     pa.field("invoice_id", pa.string()),
@@ -38,7 +38,7 @@ BRONZE_SCHEMA = pa.schema([
     pa.field("amount", pa.decimal128(18, 2)),
     pa.field("source_file", pa.string()),
     pa.field("processed_at", pa.timestamp("us", tz="UTC")),
-    pa.field("partition_date", pa.string()),
+    pa.field("partition_ts", pa.string()),
 ])
 
 SAMPLE_BRONZE_ROWS = [
@@ -49,7 +49,7 @@ SAMPLE_BRONZE_ROWS = [
         "amount": Decimal("150.00"),
         "source_file": "landing/incoming/invoices.csv",
         "processed_at": datetime(2026, 6, 16, 12, 0, 0, tzinfo=timezone.utc),
-        "partition_date": PARTITION_DATE,
+        "partition_ts": PARTITION_TS,
     },
     {
         "invoice_id": "INV-002",
@@ -58,7 +58,7 @@ SAMPLE_BRONZE_ROWS = [
         "amount": Decimal("200.50"),
         "source_file": "landing/incoming/invoices.csv",
         "processed_at": datetime(2026, 6, 16, 12, 0, 0, tzinfo=timezone.utc),
-        "partition_date": PARTITION_DATE,
+        "partition_ts": PARTITION_TS,
     },
 ]
 
@@ -75,7 +75,7 @@ def _write_bronze_parquet(s3_client, rows: list[dict]) -> None:
 
 
 def _read_silver_parquet(s3_client) -> pa.Table:
-    silver_prefix = f"{SILVER_PREFIX}/partition_date={PARTITION_DATE}/"
+    silver_prefix = f"{SILVER_PREFIX}/partition_ts={PARTITION_TS}/"
     objs = s3_client.list_objects_v2(Bucket=BUCKET, Prefix=silver_prefix)
     key = objs["Contents"][0]["Key"]
     response = s3_client.get_object(Bucket=BUCKET, Key=key)
@@ -95,7 +95,7 @@ class TestEnrichRows:
                     [datetime(2026, 1, 1, tzinfo=timezone.utc)],
                     type=pa.timestamp("us", tz="UTC"),
                 ),
-                "partition_date": ["2026-01-15"],
+                "partition_ts": ["20260115120000"],
             }
         )
         rows = _enrich_rows(table)
@@ -113,7 +113,7 @@ class TestEnrichRows:
                     [datetime(2026, 1, 1, tzinfo=timezone.utc)],
                     type=pa.timestamp("us", tz="UTC"),
                 ),
-                "partition_date": ["2026-01-15"],
+                "partition_ts": ["20260115120000"],
             }
         )
         rows = _enrich_rows(table)
@@ -131,7 +131,7 @@ class TestEnrichRows:
                     [datetime(2026, 3, 5, tzinfo=timezone.utc)],
                     type=pa.timestamp("us", tz="UTC"),
                 ),
-                "partition_date": ["2026-03-05"],
+                "partition_ts": ["20260305120000"],
             }
         )
         rows = _enrich_rows(table)

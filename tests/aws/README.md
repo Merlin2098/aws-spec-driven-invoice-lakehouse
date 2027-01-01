@@ -80,9 +80,9 @@ logs/e2e/run_20260617143022/
 | Table | Query scope | Assertion |
 |---|---|---|
 | `landing_invoices` | LIMIT 10 (no partition filter, CSV table) | Columns present, at least 1 row |
-| `bronze_invoices` | `partition_date = today` | Columns present, at least 1 row |
-| `silver_invoices` | `partition_date = today` | Columns present, including `amount_eur` and `invoice_month` |
-| `gold_invoices_summary` | `partition_date = today` | Columns present; `e2ecustomer` row has `invoice_count = 2` |
+| `bronze_invoices` | `partition_ts = <run>` | Columns present, at least 1 row |
+| `silver_invoices` | `partition_ts = <run>` | Columns present, including `amount_eur` and `invoice_month` |
+| `gold_invoices_summary` | `partition_ts = <run>` | Columns present; `e2ecustomer` row has `invoice_count = 2` |
 
 ## CI (Linux / Git Bash)
 
