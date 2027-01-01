@@ -1,69 +1,23 @@
 [project]
-name = "aws-terraform-template"
+name = "invoice-lakehouse"
 version = "0.1.0"
-description = "AWS and Terraform data engineering template"
-requires-python = ">=3.11"
+description = "Event-driven invoice pipeline on AWS (S3, Lambda, Glue, Athena), built from specs"
+# 3.14 is excluded: boto3 fails certificate validation (docs/known-issues.md).
+requires-python = ">=3.12,<3.14"
+# Same runtime dependencies as src/requirements-lambda.txt.
 dependencies = [
-    "jsonschema",
-    "numpy",
-    "pandas",
-    "pyarrow",
-    "python-dateutil",
-    "pyyaml",
-    "sqlalchemy",
-]
-
-[project.optional-dependencies]
-local = [
-    "great-expectations; python_version < '3.14'",
-    "duckdb",
-    "fastexcel",
-    "openpyxl",
-    "pathspec",
-    "polars",
-    "psycopg2-binary",
-    "pyside6",
-    "pyinstaller",
-    "setuptools",
-    "wheel",
-    "xlsxwriter",
-]
-
-cloud = [
-    "awswrangler",
     "boto3",
-    "python-dotenv",
-    "python-jose[cryptography]",
-]
-
-saas = [
-    "alembic",
-    "asyncpg",
-    "fastapi",
-    "pydantic-settings",
-    "python-jose[cryptography]",
-    "uvicorn[standard]",
-]
-
-supabase = [
-    "supabase",
+    "jsonschema",
+    "pyarrow",
 ]
 
 [dependency-groups]
-dev-local = [
-    "faker",
-    "httpx",
-    "hypothesis",
-    "pre-commit",
+dev = [
+    "moto[s3]",
     "pytest",
-    "pytest-cov",
+    "python-dotenv",
     "ruff",
-]
-
-dev-cloud = [
-    "checkov",
-    "moto",
-    "tftest",
+    "tzdata; sys_platform == 'win32'", # pyarrow needs it to read UTC timestamps
 ]
 
 [tool.uv]

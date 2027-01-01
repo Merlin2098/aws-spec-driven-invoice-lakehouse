@@ -175,6 +175,6 @@ class TestProcessSilverFile:
                 }
             }]
         }
-        s3 = self._setup()
+        self._setup()
         result = handler(event, None)
         assert result["status"] == "skipped"

@@ -1,7 +1,7 @@
 # Invoice Lakehouse — Análisis Técnico y Guía de Replicación
 
 > **Última actualización:** 2026-06-17
-> **Alcance:** Estado coherente entre `specs/`, `infra/`, `src/`, `tests/` y `ai/skills/`.
+> **Alcance:** Estado coherente entre `specs/`, `infra/`, `src/`, `tests/`.
 > **Propósito:** Documento de referencia para replicar el laboratorio desde cero.
 
 ---
@@ -72,20 +72,16 @@ Un segundo bucket almacena los resultados de Athena.
 
 ## Pasos de despliegue
 
-### 1. Aplicar infraestructura base
+### 1. Crear el repositorio ECR
 
 ```bash
 cd infra
 terraform init
-terraform apply -var="image_tag=latest"
+terraform apply -target=module.ecr
 ```
 
-Recursos creados: S3 (x2), ECR (`{project}-{environment}-invoice-handler`), IAM, Lambda (x3), SQS DLQ (x3), Glue DB + tablas (x4),
-Athena workgroup, CloudWatch log groups + alarms, AWS Budget + SNS.
-
-> **Nota:** el primer `apply` crea la función Lambda con `image_tag=latest`. Si la
-> imagen no existe aún en ECR, Lambda quedará en estado de error hasta el paso 3 — esto
-> es esperado.
+Lambda no se puede crear si su imagen todavía no existe en ECR, por eso el repositorio
+va primero.
 
 ### 2. Construir y publicar la imagen ECR
 
@@ -101,7 +97,7 @@ y la publica con dos tags: `latest` y el SHA corto del commit actual.
 > un OCI manifest list con attestation, que Lambda rechaza. Esta flag fuerza el formato
 > Docker schema v2 (único soportado por Lambda).
 
-### 3. Re-aplicar para actualizar el tag de imagen
+### 3. Desplegar el resto de la infraestructura
 
 ```bash
 IMAGE_TAG=$(git rev-parse --short HEAD)
@@ -109,8 +105,10 @@ cd infra
 terraform apply -var="image_tag=$IMAGE_TAG"
 ```
 
-Las tres funciones Lambda se actualizan al nuevo tag. A partir de aquí el pipeline
-está operativo.
+Recursos creados: S3 (x2), ECR (`{project}-{environment}-invoice-handler`), IAM, Lambda (x3), SQS DLQ (x3), Glue DB + tablas (x4),
+Athena workgroup, CloudWatch log groups + alarms, AWS Budget + SNS.
+
+A partir de aquí el pipeline está operativo.
 
 ### 4. Verificar con el test E2E
 

@@ -1,13 +1,10 @@
 """Unit tests for the synthetic invoice data generator."""
 from pathlib import Path
 
-import pytest
 
 from src.data_gen.generate_invoices import (
-    DEFAULT_SEED,
     generate_dataset,
     generate_files,
-    INVALID_SCENARIOS,
 )
 
 
@@ -94,7 +91,6 @@ class TestGenerateFiles:
         assert has_empty_id or has_bad_date  # at least some invalid records present
 
     def test_reproducible_output(self, tmp_path: Path):
-        import csv
         dir1 = tmp_path / "run1"
         dir2 = tmp_path / "run2"
         generate_files(output_dir=dir1, size=10, seed=42)

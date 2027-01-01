@@ -83,12 +83,9 @@ override.tf.json
 .DS_Store
 Thumbs.db
 
-#Local project artifacts
-.ai/
+# Local project artifacts
 docs/prompt
 
-# Missing entries from template .gitignore
-ai/
 /data/
 /prompt/
 .claude/settings.local.json

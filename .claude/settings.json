@@ -1,13 +1,10 @@
 {
   "permissions": {
     "allow": [
+      "Bash(make demo)",
       "Bash(make test)",
       "Bash(make lint)",
       "Bash(make fmt)",
-      "Bash(make package)",
-      "Bash(make treemap)",
-      "Bash(make ai-refresh)",
-      "Bash(make clean)",
       "Bash(terraform fmt:*)",
       "Bash(terraform validate:*)",
       "Bash(terraform plan:*)",

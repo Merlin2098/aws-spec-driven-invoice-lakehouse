@@ -8,7 +8,7 @@ project/
 ├── infra/          # Terraform modules, one subdirectory per AWS service
 ├── src/            # Lambda handler code, contracts, config, data generators
 ├── docker/         # Dockerfile for the Lambda container image
-├── scripts/        # Build, push, and utility scripts
+├── scripts/        # Local demo and image build/push
 ├── tests/          # Unit tests (pytest) and AWS smoke/E2E tests (Python + PowerShell)
 ├── docs/           # Architecture decisions and incident reports
 ├── data/           # Sample input data for demo and testing (gitignored — generate with `python src/data_gen/generate_invoices.py --size 100 --seed 42`)
@@ -50,7 +50,7 @@ src/
 
 ```text
 tests/
-├── test_handler.py             # Unit: validator via invoice_handler shim
+├── test_handler.py             # Imports + STS connectivity (marker: aws)
 ├── test_bronze_to_silver.py    # Unit: Bronze->Silver enrichment
 ├── test_silver_to_gold.py      # Unit: Silver->Gold aggregation
 ├── test_validation.py          # Unit: contract validation rules

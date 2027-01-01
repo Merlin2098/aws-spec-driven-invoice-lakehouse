@@ -20,7 +20,6 @@ import pyarrow.parquet as pq
 from src.jobs.bronze_to_silver import (
     BRONZE_PREFIX,
     SILVER_PREFIX,
-    SILVER_SCHEMA,
     _enrich_rows,
     process_bronze_file,
 )
@@ -181,6 +180,6 @@ class TestProcessBronzeFile:
                 }
             }]
         }
-        s3 = self._setup()
+        self._setup()
         result = handler(event, None)
         assert result["status"] == "skipped"

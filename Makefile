@@ -1,55 +1,23 @@
-ifeq ($(OS),Windows_NT)
-PYTHON ?= ./.venv/Scripts/python.exe
-UV ?= py -3 -m uv
-BOOTSTRAP_PYTHON ?= py -3
-else
-PYTHON ?= ./.venv/bin/python
-UV ?= uv
-BOOTSTRAP_PYTHON ?= python3
-endif
+.PHONY: init demo test lint fmt docker-push
 
-.PHONY: init sync uv-init uv-update uv-reset uv-ci package docker-push treemap lint fmt test clean ai-refresh restore
-
+# Instala las dependencias en .venv
 init:
-	$(BOOTSTRAP_PYTHON) scripts/run_uv_sync.py init
+	uv sync
 
-uv-init:
-	$(BOOTSTRAP_PYTHON) scripts/run_uv_sync.py init
+# Ejecuta el pipeline completo en local, sin AWS
+demo:
+	uv run python scripts/demo.py
 
-sync: uv-init
-
-uv-update:
-	$(BOOTSTRAP_PYTHON) scripts/run_uv_sync.py update
-
-uv-reset:
-	$(BOOTSTRAP_PYTHON) scripts/run_uv_sync.py reset
-
-uv-ci:
-	$(BOOTSTRAP_PYTHON) scripts/run_uv_sync.py ci
-
-package:
-	$(PYTHON) scripts/package.py
-
-docker-push:
-	bash scripts/docker_push.sh
-
-treemap:
-	$(PYTHON) scripts/generate_treemap.py
+# Tests unitarios, sin AWS
+test:
+	uv run pytest
 
 lint:
-	$(PYTHON) scripts/testing/run_ruff_check.py
+	uv run ruff check src tests scripts
 
 fmt:
-	$(PYTHON) scripts/testing/run_ruff_format.py
+	uv run ruff format src tests scripts
 
-test:
-	$(PYTHON) scripts/testing/run_pytest.py
-
-clean:
-	$(PYTHON) scripts/package.py --clean
-
-ai-refresh:
-	$(PYTHON) scripts/hooks/ai_refresh.py
-
-restore:
-	$(PYTHON) scripts/restore_project.py
+# Construye la imagen de las Lambdas y la sube a ECR
+docker-push:
+	bash scripts/docker_push.sh

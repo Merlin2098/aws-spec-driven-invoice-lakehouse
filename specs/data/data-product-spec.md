@@ -106,7 +106,7 @@ bronze/invoices/partition_ts=<YYYYMMDDHHMMSS>/<filename>.parquet
 ```
 
 Use **partition projection** in the Glue catalog table definition to avoid
-`MSCK REPAIR TABLE` on every load (see `ai/skills/data/athena_patterns.md`).
+`MSCK REPAIR TABLE` on every load (see `infra/glue/main.tf`).
 
 ## Query Layer
 
@@ -131,5 +131,5 @@ it does not own the data.
 accidental full-table scans. This is an Athena service requirement — there is
 no default limit.
 
-See `ai/skills/data/athena_patterns.md` for Terraform HCL examples and
-the Python async query pattern.
+See `infra/glue/main.tf` and `infra/athena/main.tf` for the Terraform definitions, and
+`tests/aws/smoke/e2e_medallion.py` for the Python async query pattern.
